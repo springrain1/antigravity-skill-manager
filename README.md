@@ -2,6 +2,9 @@
 
 English | [简体中文](README_ZH.md)
 
+<img width="1280" height="764" alt="Snipaste_2026-12-05_21-23-39" src="https://github.com/user-attachments/assets/42ffd44d-a01b-4bec-95dd-e159c154eeb3" />
+
+
 A native MCP App plugin for **Google Antigravity 2.0** that lets you enable or disable global and built-in skills on a per-project basis—reducing unnecessary skill context token injection on every turn, with multi-select batch actions and custom skill groups.
 
 This repository includes **zero-runtime-dependency** prebuilt bundles ([`dist/server.mjs`](dist/server.mjs) + [`dist/app.html`](dist/app.html)). After cloning or copying to another machine, **no `npm install` is required**—only **Node.js ≥ 20** is needed to install and run.
