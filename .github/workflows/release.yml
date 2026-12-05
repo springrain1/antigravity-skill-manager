@@ -1,0 +1,88 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package zero-dependency portable archive
+        id: pkg
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          PKG_DIR="antigravity-skill-manager"
+          ZIP_NAME="antigravity-skill-manager-${TAG}.zip"
+          STAGE_DIR="/tmp/${PKG_DIR}"
+
+          rm -rf "$STAGE_DIR" "/tmp/${ZIP_NAME}"
+          mkdir -p "${STAGE_DIR}/assets" "${STAGE_DIR}/dist"
+
+          cp plugin.json mcp_config.json README.md README_ZH.md install.ps1 install.sh "${STAGE_DIR}/"
+          cp assets/logo.svg "${STAGE_DIR}/assets/logo.svg"
+          cp dist/server.mjs dist/app.html "${STAGE_DIR}/dist/"
+          chmod +x "${STAGE_DIR}/install.sh" "${STAGE_DIR}/dist/server.mjs"
+
+          (cd /tmp && zip -r "${ZIP_NAME}" "${PKG_DIR}")
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "zip_path=/tmp/${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.pkg.outputs.tag }}"
+          ZIP_PATH="${{ steps.pkg.outputs.zip_path }}"
+
+          python3 -c '
+          import sys
+          tag = sys.argv[1]
+          notes = "\n".join([
+              "## Antigravity Skills Manager",
+              "",
+              "A native MCP App plugin for **Google Antigravity 2.0** that lets you enable or disable global and built-in skills per project, reducing redundant skill context tokens on every turn.",
+              "",
+              "### Highlights",
+              "- **Per-project & global toggles** via native `.agents/skills.json` / `~/.gemini/config/skills.json` `exclude` (non-invasive, matched by directory name)",
+              "- **Real context token reduction** with live enabled/saved token estimates",
+              "- **Multi-select batch actions** (search, source filter, token sort, Shift-range select, batch enable/disable)",
+              "- **Custom skill groups** (one-click Enable / Disable / Only This Group, inline `×` badge removal)",
+              "- **Minimal context footprint**: 1 model-visible entrypoint (`open_skill_manager`), 8 app-only tools (`0` model tokens)",
+              "- **Zero runtime dependencies**: prebuilt `dist/server.mjs` + `dist/app.html` (Node.js >= 20 only, no `npm install` needed)",
+              "",
+              "### Quick Install (Zero-Dependency Archive)",
+              f"1. Download and extract `antigravity-skill-manager-{tag}.zip`.",
+              "2. Run the installer inside the extracted folder:",
+              "   - **Windows (PowerShell)**: `powershell -ExecutionPolicy Bypass -File .\\install.ps1`",
+              "   - **macOS / Linux**: `bash ./install.sh`",
+              "",
+              "---",
+              "",
+              "### 简体中文说明",
+              "面向 **Google Antigravity 2.0** 的原生 MCP App 技能管理插件，按项目启停全局/内置技能，真实减少上下文注入冗余 Token，支持多选批量操作、自定义分组与标签直接 `×` 移出。",
+              "",
+              "#### 一键安装（免 `npm install`，仅需 Node.js >= 20）",
+              f"1. 下载并解压下方附件 `antigravity-skill-manager-{tag}.zip`。",
+              "2. 进入解压目录运行安装脚本：",
+              "   - **Windows (PowerShell)**：`powershell -ExecutionPolicy Bypass -File .\\install.ps1`",
+              "   - **macOS / Linux**：`bash ./install.sh`",
+              "",
+          ])
+          open("/tmp/release-notes.md", "w", encoding="utf-8").write(notes)
+          ' "${TAG}"
+
+          gh release create "${TAG}" "${ZIP_PATH}" \
+            --title "Antigravity Skills Manager ${TAG}" \
+            --notes-file /tmp/release-notes.md
