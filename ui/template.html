@@ -697,15 +697,16 @@
   <div class="app-shell">
     <header class="topbar">
       <div class="topbar-row">
-        <div class="brand">Skills 管理</div>
-        <select id="scopeSelect" class="scope-select" aria-label="选择项目作用域"></select>
-        <button id="addProjectBtn" class="btn" title="手动添加本地项目文件夹">+ 添加项目</button>
-        <button id="removeProjectBtn" class="btn btn-danger" hidden title="移除当前自定义项目">移除</button>
-        <button id="refreshBtn" class="btn" title="重新扫描项目与技能">刷新</button>
+        <div class="brand" data-i18n="appTitle">Skills Manager</div>
+        <select id="scopeSelect" class="scope-select" data-i18n-aria="scopeAria" aria-label="Select project scope"></select>
+        <button id="addProjectBtn" class="btn" data-i18n="addProject" data-i18n-title="addProjectTitle" title="Add a local project directory">+ Add Project</button>
+        <button id="removeProjectBtn" class="btn btn-danger" hidden data-i18n="removeProject" data-i18n-title="removeProjectTitle" title="Remove current custom project">Remove</button>
+        <button id="refreshBtn" class="btn" data-i18n="refresh" data-i18n-title="refreshTitle" title="Rescan projects and skills">Refresh</button>
+        <button id="langBtn" class="btn" title="Switch language">中文</button>
       </div>
       <div class="stats-strip">
         <div class="stats-pills" id="statsPills">
-          <span class="stat-pill">正在加载…</span>
+          <span class="stat-pill" data-i18n="loading">Loading...</span>
         </div>
         <div id="scopeHint" class="scope-hint"></div>
       </div>
@@ -714,13 +715,13 @@
     <div class="workspace">
       <aside class="sidebar">
         <div>
-          <div class="side-section-head"><span>视图</span></div>
+          <div class="side-section-head"><span data-i18n="viewsHeading">Views</span></div>
           <div class="nav-list" id="viewNav"></div>
         </div>
         <div>
           <div class="side-section-head">
-            <span>技能分组</span>
-            <button id="newGroupBtn" class="btn btn-xs">+ 新建</button>
+            <span data-i18n="groupsHeading">Skill Groups</span>
+            <button id="newGroupBtn" class="btn btn-xs" data-i18n="newGroup">+ New</button>
           </div>
           <div class="nav-list" id="groupList" style="margin-top: 6px;"></div>
         </div>
@@ -729,35 +730,35 @@
       <main class="main-panel">
         <div class="toolbar">
           <div class="filter-row">
-            <input id="searchInput" class="search-input" type="search" placeholder="搜索技能名称、目录名或描述…" />
+            <input id="searchInput" class="search-input" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="Search skill name, folder, or description..." />
             <div class="seg-group" id="sourceFilter">
-              <button class="seg-btn active" data-source="all">全部</button>
-              <button class="seg-btn" data-source="user_global">全局</button>
-              <button class="seg-btn" data-source="builtin">内置</button>
-              <button class="seg-btn" data-source="plugin">插件</button>
+              <button class="seg-btn active" data-source="all" data-i18n="filterAll">All</button>
+              <button class="seg-btn" data-source="user_global" data-i18n="filterGlobal">Global</button>
+              <button class="seg-btn" data-source="builtin" data-i18n="filterBuiltin">Built-in</button>
+              <button class="seg-btn" data-source="plugin" data-i18n="filterPlugin">Plugin</button>
             </div>
-            <select id="sortSelect" class="sort-select" aria-label="排序方式">
-              <option value="name">按名称</option>
-              <option value="tokens">按 Token 降序</option>
-              <option value="disabled">已关闭优先</option>
+            <select id="sortSelect" class="sort-select" data-i18n-aria="sortAria" aria-label="Sort by">
+              <option value="name" data-i18n="sortName">Name</option>
+              <option value="tokens" data-i18n="sortTokens">Tokens (High-Low)</option>
+              <option value="disabled" data-i18n="sortDisabled">Disabled First</option>
             </select>
           </div>
 
           <div class="batch-bar" id="batchBar">
             <label class="select-all-label">
               <input type="checkbox" id="selectAllCheck" />
-              <span id="selectionText">全选当前</span>
+              <span id="selectionText">Select all</span>
             </label>
-            <button id="batchEnableBtn" class="btn btn-xs" disabled>批量开启</button>
-            <button id="batchDisableBtn" class="btn btn-xs" disabled>批量关闭</button>
-            <button id="batchAddGroupBtn" class="btn btn-xs" disabled>加入分组</button>
-            <button id="batchRemoveGroupBtn" class="btn btn-xs btn-danger" hidden disabled>移出此分组</button>
-            <button id="clearSelectBtn" class="btn btn-xs" hidden>取消选择</button>
+            <button id="batchEnableBtn" class="btn btn-xs" disabled data-i18n="batchEnable">Enable</button>
+            <button id="batchDisableBtn" class="btn btn-xs" disabled data-i18n="batchDisable">Disable</button>
+            <button id="batchAddGroupBtn" class="btn btn-xs" disabled data-i18n="batchAddGroup">Add to Group</button>
+            <button id="batchRemoveGroupBtn" class="btn btn-xs btn-danger" hidden disabled data-i18n="batchRemoveGroup">Remove from Group</button>
+            <button id="clearSelectBtn" class="btn btn-xs" hidden data-i18n="clearSelection">Clear</button>
           </div>
         </div>
 
         <div class="skills-scroll" id="skillsList">
-          <div class="empty-state">正在连接技能服务…</div>
+          <div class="empty-state" data-i18n="connecting">Connecting to skills service...</div>
         </div>
       </main>
     </div>

@@ -18,6 +18,7 @@ import {
 import { getScopeExcludes, setScopeExcludes } from './lib/manifest.mjs';
 import {
   loadStore,
+  setLocale,
   upsertGroup,
   deleteGroup,
   modifyGroupMembers,
@@ -113,6 +114,7 @@ function buildState(requestedScopeId) {
   });
 
   return {
+    localePref: store.locale || 'auto',
     scopes,
     activeScopeId: activeScope.id,
     activeScope: { ...activeScope, manifestPaths },
@@ -154,7 +156,7 @@ function errResult(err) {
 }
 
 const server = new McpServer(
-  { name: 'skill-manager', version: '1.0.0' },
+  { name: 'skill-manager', version: '1.1.0' },
   { capabilities: { tools: {}, resources: {} } },
 );
 
@@ -186,7 +188,7 @@ registerAppTool(
   server,
   'open_skill_manager',
   {
-    title: 'Skills 管理',
+    title: 'Skills Manager',
     description: 'Open the visual Skills Manager UI for per-project toggles and groups.',
     inputSchema: {
       projectId: z.string().optional().describe('Optional project or scope ID'),
@@ -195,8 +197,8 @@ registerAppTool(
       ui: { resourceUri: APP_URI },
       'com.google.antigravity/ui': {
         entrypoints: [
-          { type: 'aux_pane', title: 'Skills 管理' },
-          { type: 'global', title: 'Skills 管理' },
+          { type: 'aux_pane', title: 'Skills Manager' },
+          { type: 'global', title: 'Skills Manager' },
         ],
       },
     },
@@ -207,7 +209,7 @@ registerAppTool(
       const { activeScope, stats } = state;
       return okState(
         state,
-        `已打开 Skills 管理（当前：${activeScope.name}，已启用 ${stats.enabledCount}/${stats.excludableCount}，预计节省 ~${stats.savedTokens} tokens）。`,
+        `Opened Skills Manager (${activeScope.name}: ${stats.enabledCount}/${stats.excludableCount} enabled, ~${stats.savedTokens} tokens saved).`,
       );
     } catch (err) {
       return errResult(err);
@@ -252,7 +254,7 @@ server.registerTool(
       const store = loadStore(DATA_DIR);
       const scopes = listProjects(store.customProjects);
       const scope = scopes.find((s) => s.id === scopeId);
-      if (!scope) throw new Error(`未找到目标项目: ${scopeId}`);
+      if (!scope) throw new Error(`ERR_SCOPE_NOT_FOUND:${scopeId}`);
 
       const currentSkills = scanSkills(scope.isGlobal ? [] : scope.paths);
       const excludableSet = new Set(currentSkills.filter((s) => s.excludable).map((s) => s.key));
@@ -267,7 +269,7 @@ server.registerTool(
 
       setScopeExcludes(scope, [...nextSet]);
       const state = buildState(scopeId);
-      return okState(state, enabled ? `已开启 ${keys.length} 项技能` : `已关闭 ${keys.length} 项技能`);
+      return okState(state, enabled ? `Enabled ${keys.length} skill(s)` : `Disabled ${keys.length} skill(s)`);
     } catch (err) {
       return errResult(err);
     }
@@ -290,10 +292,10 @@ server.registerTool(
       const store = loadStore(DATA_DIR);
       const scopes = listProjects(store.customProjects);
       const scope = scopes.find((s) => s.id === scopeId);
-      if (!scope) throw new Error(`未找到目标项目: ${scopeId}`);
+      if (!scope) throw new Error(`ERR_SCOPE_NOT_FOUND:${scopeId}`);
 
       const group = store.groups.find((g) => g.id === groupId);
-      if (!group) throw new Error(`未找到分组: ${groupId}`);
+      if (!group) throw new Error(`ERR_GROUP_NOT_FOUND:${groupId}`);
 
       const currentSkills = scanSkills(scope.isGlobal ? [] : scope.paths);
       const excludableSet = new Set(currentSkills.filter((s) => s.excludable).map((s) => s.key));
@@ -320,7 +322,7 @@ server.registerTool(
 
       setScopeExcludes(scope, [...nextSet]);
       const state = buildState(scopeId);
-      return okState(state, `已对分组「${group.name}」执行 ${mode}`);
+      return okState(state, `Applied ${mode} to group "${group.name}"`);
     } catch (err) {
       return errResult(err);
     }
@@ -343,7 +345,7 @@ server.registerTool(
     try {
       const { group } = upsertGroup(DATA_DIR, { id, name, skills });
       const state = buildState(scopeId);
-      return okState(state, `已保存分组「${group.name}」`);
+      return okState(state, `Saved group "${group.name}"`);
     } catch (err) {
       return errResult(err);
     }
@@ -364,7 +366,7 @@ server.registerTool(
     try {
       deleteGroup(DATA_DIR, id);
       const state = buildState(scopeId);
-      return okState(state, '已删除分组');
+      return okState(state, 'Deleted group');
     } catch (err) {
       return errResult(err);
     }
@@ -387,7 +389,7 @@ server.registerTool(
     try {
       const { group } = modifyGroupMembers(DATA_DIR, { groupId, keys, action });
       const state = buildState(scopeId);
-      return okState(state, `已更新分组「${group.name}」成员`);
+      return okState(state, `Updated group "${group.name}"`);
     } catch (err) {
       return errResult(err);
     }
@@ -408,7 +410,7 @@ server.registerTool(
     try {
       const { project } = addCustomProject(DATA_DIR, { path: dirPath, name });
       const state = buildState(project.id);
-      return okState(state, `已添加项目「${project.name}」`);
+      return okState(state, `Added project "${project.name}"`);
     } catch (err) {
       return errResult(err);
     }
@@ -430,7 +432,28 @@ server.registerTool(
       removeCustomProject(DATA_DIR, id);
       const nextScope = scopeId === id ? undefined : scopeId;
       const state = buildState(nextScope);
-      return okState(state, '已移除自定义项目');
+      return okState(state, 'Removed custom project');
+    } catch (err) {
+      return errResult(err);
+    }
+  },
+);
+
+server.registerTool(
+  'app_set_locale',
+  {
+    description: 'Set UI language preference.',
+    inputSchema: {
+      locale: z.enum(['auto', 'en', 'zh']),
+      scopeId: z.string().optional(),
+    },
+    _meta: APP_ONLY_META,
+  },
+  async ({ locale, scopeId }) => {
+    try {
+      setLocale(DATA_DIR, locale);
+      const state = buildState(scopeId);
+      return okState(state, `Language set to ${locale}`);
     } catch (err) {
       return errResult(err);
     }

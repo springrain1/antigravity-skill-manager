@@ -3,11 +3,13 @@ import {
   applyDocumentTheme,
   applyHostStyleVariables,
 } from '@modelcontextprotocol/ext-apps';
+import { resolveLang, createT, translateError } from './i18n.js';
 
-const app = new App({ name: 'Skills Manager', version: '1.0.0' }, {});
+const app = new App({ name: 'Skills Manager', version: '1.1.0' }, {});
 
 const ui = {
   state: null,
+  hostLocale: '',
   busy: false,
   view: 'all', // 'all' | 'enabled' | 'disabled' | 'ungrouped' | 'group:<id>'
   source: 'all',
@@ -23,6 +25,7 @@ const els = {
   addProjectBtn: document.getElementById('addProjectBtn'),
   removeProjectBtn: document.getElementById('removeProjectBtn'),
   refreshBtn: document.getElementById('refreshBtn'),
+  langBtn: document.getElementById('langBtn'),
   statsPills: document.getElementById('statsPills'),
   scopeHint: document.getElementById('scopeHint'),
   viewNav: document.getElementById('viewNav'),
@@ -43,6 +46,38 @@ const els = {
   modalRoot: document.getElementById('modalRoot'),
   toast: document.getElementById('toast'),
 };
+
+function currentLang() {
+  return resolveLang(
+    ui.state?.localePref,
+    ui.hostLocale,
+    typeof navigator !== 'undefined' ? navigator.language : 'en',
+  );
+}
+
+function t(key, vars) {
+  return createT(currentLang())(key, vars);
+}
+
+function applyStaticI18n() {
+  const lang = currentLang();
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  document.title = t('appTitle');
+  for (const el of document.querySelectorAll('[data-i18n]')) {
+    el.textContent = t(el.dataset.i18n);
+  }
+  for (const el of document.querySelectorAll('[data-i18n-placeholder]')) {
+    el.placeholder = t(el.dataset.i18nPlaceholder);
+  }
+  for (const el of document.querySelectorAll('[data-i18n-title]')) {
+    el.title = t(el.dataset.i18nTitle);
+  }
+  for (const el of document.querySelectorAll('[data-i18n-aria]')) {
+    el.setAttribute('aria-label', t(el.dataset.i18nAria));
+  }
+  els.langBtn.textContent = lang === 'zh' ? 'EN' : '中文';
+  els.langBtn.title = t('switchLangTitle');
+}
 
 function showToast(msg, isError = false) {
   if (!msg) return;
@@ -121,39 +156,36 @@ function applyNewState(nextState, toastMsg) {
   if (!nextState) return;
   ui.state = nextState;
 
-  // Prune selection to still-existing excludable keys
   const validKeys = new Set(nextState.skills.filter((s) => s.excludable).map((s) => s.key));
   for (const k of [...ui.selected]) {
     if (!validKeys.has(k)) ui.selected.delete(k);
   }
 
-  // If viewing deleted group, fallback to all
   const gid = activeGroupId();
   if (gid && !nextState.groups.some((g) => g.id === gid)) {
     ui.view = 'all';
   }
 
   render();
-  if (toastMsg && toastMsg !== 'ok') showToast(toastMsg);
+  if (toastMsg) showToast(toastMsg);
 }
 
-async function callTool(name, args = {}, { silent = false } = {}) {
+async function callTool(name, args = {}, { toast } = {}) {
   ui.busy = true;
   renderBusy();
   try {
     const res = await app.callServerTool({ name, arguments: args });
     if (res?.isError) {
-      const errText = res?.content?.[0]?.text || '操作失败';
+      const errText = translateError(res?.content?.[0]?.text, currentLang());
       showToast(errText, true);
       return null;
     }
-    const text = res?.content?.[0]?.text || '';
     if (res?.structuredContent) {
-      applyNewState(res.structuredContent, silent ? '' : text);
+      applyNewState(res.structuredContent, toast || '');
     }
     return res;
   } catch (err) {
-    showToast(err instanceof Error ? err.message : String(err), true);
+    showToast(translateError(err instanceof Error ? err.message : String(err), currentLang()), true);
     return null;
   } finally {
     ui.busy = false;
@@ -164,28 +196,35 @@ async function callTool(name, args = {}, { silent = false } = {}) {
 function renderBusy() {
   els.refreshBtn.disabled = ui.busy;
   els.scopeSelect.disabled = ui.busy;
+  els.langBtn.disabled = ui.busy;
+}
+
+function scopeDisplayName(s) {
+  return s?.isGlobal ? t('globalScopeName') : String(s?.name || '');
 }
 
 function renderScopes() {
   const { scopes, activeScopeId, activeScope } = ui.state;
   els.scopeSelect.innerHTML = scopes
     .map((s) => {
-      const suffix = s.excludedCount > 0 ? ` (已关 ${s.excludedCount})` : '';
+      const suffix = s.excludedCount > 0 ? t('scopeDisabledSuffix', { count: s.excludedCount }) : '';
       const prefix = s.isGlobal ? '🌐 ' : s.isCustom ? '📁 ' : '';
-      return `<option value="${escapeHtml(s.id)}" ${s.id === activeScopeId ? 'selected' : ''}>${escapeHtml(prefix + s.name + suffix)}</option>`;
+      return `<option value="${escapeHtml(s.id)}" ${s.id === activeScopeId ? 'selected' : ''}>${escapeHtml(prefix + scopeDisplayName(s) + suffix)}</option>`;
     })
     .join('');
 
   els.removeProjectBtn.hidden = !activeScope?.isCustom;
 
   if (activeScope?.isGlobal) {
-    els.scopeHint.textContent = `⚠ 全局配置：${activeScope.manifestPaths?.[0] || '~/.gemini/config/skills.json'}（关闭后影响所有项目）`;
+    els.scopeHint.textContent = t('globalHint', {
+      path: activeScope.manifestPaths?.[0] || '~/.gemini/config/skills.json',
+    });
     els.scopeHint.className = 'scope-hint warn';
   } else {
     const mp = activeScope?.manifestPaths?.[0] || '';
     els.scopeHint.textContent = mp
-      ? `写入 ${mp} · 修改后下一轮对话生效`
-      : '修改后下一轮对话生效';
+      ? t('projectHintWithPath', { path: mp })
+      : t('projectHint');
     els.scopeHint.className = 'scope-hint';
   }
 }
@@ -194,14 +233,14 @@ function renderStats() {
   const { stats } = ui.state;
   const pct = stats.totalTokens > 0 ? Math.round((stats.enabledTokens / stats.totalTokens) * 100) : 100;
   els.statsPills.innerHTML = `
-    <span class="stat-pill">已启用 ${stats.enabledCount} / ${stats.excludableCount}</span>
-    <span class="stat-pill">注入估算 ~${formatTokens(stats.enabledTokens)} / ${formatTokens(stats.totalTokens)} tok
-      <span class="token-bar" title="当前技能上下文注入占比 ${pct}%"><span class="token-bar-fill" style="width:${pct}%"></span></span>
+    <span class="stat-pill">${escapeHtml(t('statEnabled', { enabled: stats.enabledCount, total: stats.excludableCount }))}</span>
+    <span class="stat-pill">${escapeHtml(t('statTokens', { enabled: formatTokens(stats.enabledTokens), total: formatTokens(stats.totalTokens) }))}
+      <span class="token-bar" title="${escapeHtml(t('statTokensBarTitle', { pct }))}"><span class="token-bar-fill" style="width:${pct}%"></span></span>
     </span>
     ${
       stats.savedTokens > 0
-        ? `<span class="stat-pill saved">已节省 ~${formatTokens(stats.savedTokens)} tok (${stats.excludedCount} 项关闭)</span>`
-        : `<span class="stat-pill">未排除技能</span>`
+        ? `<span class="stat-pill saved">${escapeHtml(t('statSaved', { saved: formatTokens(stats.savedTokens), count: stats.excludedCount }))}</span>`
+        : `<span class="stat-pill">${escapeHtml(t('statNoneExcluded'))}</span>`
     }
   `;
 }
@@ -216,24 +255,24 @@ function renderSidebar() {
   };
 
   const views = [
-    { id: 'all', label: '全部技能', count: counts.all },
-    { id: 'enabled', label: '已开启', count: counts.enabled },
-    { id: 'disabled', label: '已关闭', count: counts.disabled },
-    { id: 'ungrouped', label: '未分组', count: counts.ungrouped },
+    { id: 'all', label: t('viewAll'), count: counts.all },
+    { id: 'enabled', label: t('viewEnabled'), count: counts.enabled },
+    { id: 'disabled', label: t('viewDisabled'), count: counts.disabled },
+    { id: 'ungrouped', label: t('viewUngrouped'), count: counts.ungrouped },
   ];
 
   els.viewNav.innerHTML = views
     .map(
       (v) => `
       <div class="nav-item ${ui.view === v.id ? 'active' : ''}" data-view="${v.id}">
-        <span>${v.label}</span>
+        <span>${escapeHtml(v.label)}</span>
         <span class="nav-count">${v.count}</span>
       </div>`,
     )
     .join('');
 
   if (groups.length === 0) {
-    els.groupList.innerHTML = `<div class="group-empty">暂无分组，点击「+ 新建」整理常用技能</div>`;
+    els.groupList.innerHTML = `<div class="group-empty">${escapeHtml(t('groupEmpty'))}</div>`;
     return;
   }
 
@@ -247,11 +286,11 @@ function renderSidebar() {
             <span class="nav-count">${g.enabledCount}/${g.validCount}</span>
           </div>
           <div class="group-actions">
-            <button class="btn btn-xs" data-gact="enable" data-gid="${escapeHtml(g.id)}" title="开启本组全部技能">开组</button>
-            <button class="btn btn-xs" data-gact="disable" data-gid="${escapeHtml(g.id)}" title="关闭本组全部技能">关组</button>
-            <button class="btn btn-xs" data-gact="only" data-gid="${escapeHtml(g.id)}" title="仅启用本组，关闭其他全局技能">仅此组</button>
-            <button class="btn btn-xs" data-gact="rename" data-gid="${escapeHtml(g.id)}" title="重命名">✎</button>
-            <button class="btn btn-xs btn-danger" data-gact="delete" data-gid="${escapeHtml(g.id)}" title="删除分组">✕</button>
+            <button class="btn btn-xs" data-gact="enable" data-gid="${escapeHtml(g.id)}" title="${escapeHtml(t('groupEnableTitle'))}">${escapeHtml(t('groupEnable'))}</button>
+            <button class="btn btn-xs" data-gact="disable" data-gid="${escapeHtml(g.id)}" title="${escapeHtml(t('groupDisableTitle'))}">${escapeHtml(t('groupDisable'))}</button>
+            <button class="btn btn-xs" data-gact="only" data-gid="${escapeHtml(g.id)}" title="${escapeHtml(t('groupOnlyTitle'))}">${escapeHtml(t('groupOnly'))}</button>
+            <button class="btn btn-xs" data-gact="rename" data-gid="${escapeHtml(g.id)}" title="${escapeHtml(t('groupRenameTitle'))}">✎</button>
+            <button class="btn btn-xs btn-danger" data-gact="delete" data-gid="${escapeHtml(g.id)}" title="${escapeHtml(t('groupDeleteTitle'))}">✕</button>
           </div>
         </div>`;
     })
@@ -259,10 +298,10 @@ function renderSidebar() {
 }
 
 function sourceBadgeHtml(s) {
-  if (s.source === 'user_global') return `<span class="badge badge-global">全局</span>`;
-  if (s.source === 'builtin') return `<span class="badge badge-builtin">内置</span>`;
-  if (s.source === 'plugin') return `<span class="badge badge-plugin">插件: ${escapeHtml(s.pluginName || '')}</span>`;
-  return `<span class="badge badge-workspace">项目</span>`;
+  if (s.source === 'user_global') return `<span class="badge badge-global">${escapeHtml(t('badgeGlobal'))}</span>`;
+  if (s.source === 'builtin') return `<span class="badge badge-builtin">${escapeHtml(t('badgeBuiltin'))}</span>`;
+  if (s.source === 'plugin') return `<span class="badge badge-plugin">${escapeHtml(t('badgePlugin', { name: s.pluginName || '' }))}</span>`;
+  return `<span class="badge badge-workspace">${escapeHtml(t('badgeWorkspace'))}</span>`;
 }
 
 function renderList() {
@@ -275,7 +314,10 @@ function renderList() {
   els.selectAllCheck.checked = selectable.length > 0 && selectedInFiltered === selectable.length;
   els.selectAllCheck.indeterminate = selectedInFiltered > 0 && selectedInFiltered < selectable.length;
 
-  els.selectionText.textContent = totalSelected > 0 ? `已选 ${totalSelected} 项` : `全选当前 (${selectable.length})`;
+  els.selectionText.textContent =
+    totalSelected > 0
+      ? t('selectedCount', { count: totalSelected })
+      : t('selectAll', { count: selectable.length });
   els.batchBar.className = totalSelected > 0 ? 'batch-bar has-selection' : 'batch-bar';
   els.batchEnableBtn.disabled = totalSelected === 0 || ui.busy;
   els.batchDisableBtn.disabled = totalSelected === 0 || ui.busy;
@@ -287,7 +329,7 @@ function renderList() {
   els.batchRemoveGroupBtn.disabled = totalSelected === 0 || ui.busy;
 
   if (filtered.length === 0) {
-    els.skillsList.innerHTML = `<div class="empty-state">当前筛选条件下没有匹配的技能</div>`;
+    els.skillsList.innerHTML = `<div class="empty-state">${escapeHtml(t('emptySkills'))}</div>`;
     return;
   }
 
@@ -298,19 +340,24 @@ function renderList() {
       const groupPills = s.groups
         .map(
           (g) =>
-            `<span class="badge badge-group"><span>${escapeHtml(g.name)}</span><button type="button" class="badge-group-rm" data-rm-group-id="${escapeHtml(g.id)}" data-rm-skill-key="${escapeHtml(s.key)}" title="移出「${escapeHtml(g.name)}」分组" aria-label="移出 ${escapeHtml(g.name)}">×</button></span>`,
+            `<span class="badge badge-group"><span>${escapeHtml(g.name)}</span><button type="button" class="badge-group-rm" data-rm-group-id="${escapeHtml(g.id)}" data-rm-skill-key="${escapeHtml(s.key)}" title="${escapeHtml(t('removeGroupBadgeTitle', { name: g.name }))}" aria-label="${escapeHtml(t('removeGroupBadgeAria', { name: g.name }))}">×</button></span>`,
         )
         .join('');
       const globalWarn = s.excludedGlobally
-        ? `<span class="badge badge-warn" title="该技能在全局默认配置中已关闭，如需在本项目启用请先在全局默认中开启">全局已关</span>`
+        ? `<span class="badge badge-warn" title="${escapeHtml(t('badgeGlobalOffTitle'))}">${escapeHtml(t('badgeGlobalOff'))}</span>`
+        : '';
+      const nonExclNote = !s.excludable
+        ? s.source === 'plugin'
+          ? t('pluginControlledReason', { name: s.pluginName || '' })
+          : s.nonExcludableReason || t('switchNonExcludable')
         : '';
       const switchTitle = !s.excludable
-        ? s.nonExcludableReason || '不可在此排除'
+        ? nonExclNote
         : s.excludedGlobally
-          ? '已在全局默认中排除'
+          ? t('switchExcludedGlobal')
           : s.enabled
-            ? '点击关闭该技能'
-            : '点击开启该技能';
+            ? t('switchClickDisable')
+            : t('switchClickEnable');
 
       return `
         <div class="skill-row ${checked ? 'is-selected' : ''} ${!s.effectiveEnabled ? 'is-disabled' : ''}" data-key="${escapeHtml(s.key)}">
@@ -320,19 +367,19 @@ function renderList() {
             data-select-key="${escapeHtml(s.key)}"
             ${checked ? 'checked' : ''}
             ${s.excludable ? '' : 'disabled'}
-            title="${s.excludable ? '多选（支持 Shift 连选）' : escapeHtml(switchTitle)}"
+            title="${escapeHtml(s.excludable ? t('multiSelectTitle') : switchTitle)}"
           />
           <div class="skill-body">
             <div class="skill-head">
               <span class="skill-name">${escapeHtml(s.name)}</span>
-              ${showFolderBadge ? `<span class="badge" title="skills.json 匹配目录名">${escapeHtml(s.folder)}</span>` : ''}
+              ${showFolderBadge ? `<span class="badge" title="${escapeHtml(t('badgeFolderTitle'))}">${escapeHtml(s.folder)}</span>` : ''}
               ${sourceBadgeHtml(s)}
               ${globalWarn}
               ${groupPills}
-              <span class="badge badge-tok" title="估算上下文占用">~${s.tokenEstimate} tok</span>
+              <span class="badge badge-tok" title="${escapeHtml(t('badgeTokenTitle'))}">~${s.tokenEstimate} tok</span>
             </div>
-            <div class="skill-desc" title="${escapeHtml(s.description)}">${escapeHtml(s.description || '（无描述）')}</div>
-            ${!s.excludable ? `<div class="skill-meta-note">${escapeHtml(s.nonExcludableReason || '')}</div>` : ''}
+            <div class="skill-desc" title="${escapeHtml(s.description)}">${escapeHtml(s.description || t('noDescription'))}</div>
+            ${!s.excludable ? `<div class="skill-meta-note">${escapeHtml(nonExclNote)}</div>` : ''}
           </div>
           <label class="switch" title="${escapeHtml(switchTitle)}">
             <input
@@ -349,6 +396,7 @@ function renderList() {
 }
 
 function render() {
+  applyStaticI18n();
   if (!ui.state) return;
   renderScopes();
   renderStats();
@@ -373,22 +421,22 @@ function showNewGroupModal(prefillSelected = true) {
   const selCount = ui.selected.size;
   openModal(
     `
-      <h3 class="modal-title">新建技能分组</h3>
+      <h3 class="modal-title">${escapeHtml(t('modalNewGroupTitle'))}</h3>
       <label class="field-label">
-        分组名称
-        <input id="mGroupName" class="text-input" placeholder="例如：FPGA / 公众号写作 / Obsidian" autofocus />
+        ${escapeHtml(t('modalGroupNameLabel'))}
+        <input id="mGroupName" class="text-input" placeholder="${escapeHtml(t('modalGroupNamePlaceholder'))}" autofocus />
       </label>
       ${
         selCount > 0
           ? `<label class="modal-check-item">
                <input type="checkbox" id="mIncludeSelected" ${prefillSelected ? 'checked' : ''} />
-               <span>同时将当前已选的 <strong>${selCount}</strong> 项技能加入该分组</span>
+               <span>${t('modalIncludeSelected', { count: selCount })}</span>
              </label>`
           : ''
       }
       <div class="modal-actions">
-        <button class="btn" id="mCancel">取消</button>
-        <button class="btn btn-primary" id="mOk">创建</button>
+        <button class="btn" id="mCancel">${escapeHtml(t('modalCancel'))}</button>
+        <button class="btn btn-primary" id="mOk">${escapeHtml(t('modalCreate'))}</button>
       </div>
     `,
     (card) => {
@@ -396,17 +444,17 @@ function showNewGroupModal(prefillSelected = true) {
       const submit = async () => {
         const name = input.value.trim();
         if (!name) {
-          showToast('请输入分组名称', true);
+          showToast(t('toastEnterGroupName'), true);
           return;
         }
         const inc = card.querySelector('#mIncludeSelected')?.checked;
         const skills = inc ? [...ui.selected] : [];
         closeModal();
-        const res = await callTool('app_save_group', {
-          name,
-          skills,
-          scopeId: ui.state?.activeScopeId,
-        });
+        const res = await callTool(
+          'app_save_group',
+          { name, skills, scopeId: ui.state?.activeScopeId },
+          { toast: t('toastGroupSaved', { name }) },
+        );
         if (res && inc) {
           ui.selected.clear();
           ui.lastClickedKey = null;
@@ -427,14 +475,14 @@ function showNewGroupModal(prefillSelected = true) {
 function showRenameGroupModal(group) {
   openModal(
     `
-      <h3 class="modal-title">重命名分组</h3>
+      <h3 class="modal-title">${escapeHtml(t('modalRenameGroupTitle'))}</h3>
       <label class="field-label">
-        新名称
+        ${escapeHtml(t('modalNewNameLabel'))}
         <input id="mGroupName" class="text-input" value="${escapeHtml(group.name)}" />
       </label>
       <div class="modal-actions">
-        <button class="btn" id="mCancel">取消</button>
-        <button class="btn btn-primary" id="mOk">保存</button>
+        <button class="btn" id="mCancel">${escapeHtml(t('modalCancel'))}</button>
+        <button class="btn btn-primary" id="mOk">${escapeHtml(t('modalSave'))}</button>
       </div>
     `,
     (card) => {
@@ -442,15 +490,15 @@ function showRenameGroupModal(group) {
       const submit = async () => {
         const name = input.value.trim();
         if (!name) {
-          showToast('名称不能为空', true);
+          showToast(t('toastNameEmpty'), true);
           return;
         }
         closeModal();
-        await callTool('app_save_group', {
-          id: group.id,
-          name,
-          scopeId: ui.state?.activeScopeId,
-        });
+        await callTool(
+          'app_save_group',
+          { id: group.id, name, scopeId: ui.state?.activeScopeId },
+          { toast: t('toastGroupSaved', { name }) },
+        );
       };
       card.querySelector('#mCancel').onclick = closeModal;
       card.querySelector('#mOk').onclick = submit;
@@ -469,21 +517,22 @@ function showRenameGroupModal(group) {
 function showDeleteGroupModal(group) {
   openModal(
     `
-      <h3 class="modal-title">删除分组「${escapeHtml(group.name)}」？</h3>
-      <div style="font-size:12px;color:var(--fg-2);">仅删除分组标签，不会删除任何技能文件，也不会改变项目当前开关状态。</div>
+      <h3 class="modal-title">${escapeHtml(t('modalDeleteGroupTitle', { name: group.name }))}</h3>
+      <div style="font-size:12px;color:var(--fg-2);">${escapeHtml(t('modalDeleteGroupDesc'))}</div>
       <div class="modal-actions">
-        <button class="btn" id="mCancel">取消</button>
-        <button class="btn btn-danger" id="mOk">确认删除</button>
+        <button class="btn" id="mCancel">${escapeHtml(t('modalCancel'))}</button>
+        <button class="btn btn-danger" id="mOk">${escapeHtml(t('modalConfirmDelete'))}</button>
       </div>
     `,
     (card) => {
       card.querySelector('#mCancel').onclick = closeModal;
       card.querySelector('#mOk').onclick = async () => {
         closeModal();
-        await callTool('app_delete_group', {
-          id: group.id,
-          scopeId: ui.state?.activeScopeId,
-        });
+        await callTool(
+          'app_delete_group',
+          { id: group.id, scopeId: ui.state?.activeScopeId },
+          { toast: t('toastGroupDeleted') },
+        );
       };
     },
   );
@@ -498,7 +547,7 @@ function showAddToGroupModal() {
   const selKeys = [...ui.selected];
   openModal(
     `
-      <h3 class="modal-title">将 ${selKeys.length} 项技能加入分组</h3>
+      <h3 class="modal-title">${escapeHtml(t('modalAddToGroupTitle', { count: selKeys.length }))}</h3>
       <div class="modal-check-list">
         ${groups
           .map(
@@ -506,16 +555,16 @@ function showAddToGroupModal() {
           <label class="modal-check-item">
             <input type="checkbox" value="${escapeHtml(g.id)}" />
             <span>${escapeHtml(g.name)}</span>
-            <span class="nav-count" style="margin-left:auto;">${g.validCount} 项</span>
+            <span class="nav-count" style="margin-left:auto;">${escapeHtml(t('modalGroupMemberCount', { count: g.validCount }))}</span>
           </label>`,
           )
           .join('')}
       </div>
       <div class="modal-actions" style="justify-content:space-between;">
-        <button class="btn" id="mCreateNew">+ 新建分组</button>
+        <button class="btn" id="mCreateNew">${escapeHtml(t('modalCreateNewGroup'))}</button>
         <div style="display:flex;gap:8px;">
-          <button class="btn" id="mCancel">取消</button>
-          <button class="btn btn-primary" id="mOk">加入</button>
+          <button class="btn" id="mCancel">${escapeHtml(t('modalCancel'))}</button>
+          <button class="btn btn-primary" id="mOk">${escapeHtml(t('modalAdd'))}</button>
         </div>
       </div>
     `,
@@ -528,27 +577,23 @@ function showAddToGroupModal() {
       card.querySelector('#mOk').onclick = async () => {
         const picked = [...card.querySelectorAll('input[type="checkbox"]:checked')].map((el) => el.value);
         if (picked.length === 0) {
-          showToast('请至少选择一个分组', true);
+          showToast(t('toastSelectGroup'), true);
           return;
         }
         closeModal();
         for (const groupId of picked) {
-          const res = await callTool(
-            'app_modify_group_members',
-            {
-              groupId,
-              keys: selKeys,
-              action: 'add',
-              scopeId: ui.state?.activeScopeId,
-            },
-            { silent: true },
-          );
+          const res = await callTool('app_modify_group_members', {
+            groupId,
+            keys: selKeys,
+            action: 'add',
+            scopeId: ui.state?.activeScopeId,
+          });
           if (!res) return;
         }
         ui.selected.clear();
         ui.lastClickedKey = null;
         renderList();
-        showToast(`已将 ${selKeys.length} 项技能加入 ${picked.length} 个分组`);
+        showToast(t('toastAddedToGroups', { count: selKeys.length, groups: picked.length }));
       };
     },
   );
@@ -557,18 +602,18 @@ function showAddToGroupModal() {
 function showAddProjectModal() {
   openModal(
     `
-      <h3 class="modal-title">添加本地项目目录</h3>
+      <h3 class="modal-title">${escapeHtml(t('modalAddProjectTitle'))}</h3>
       <label class="field-label">
-        项目根目录路径
-        <input id="mProjPath" class="text-input" placeholder="例如：E:\\GitHub\\my-project" />
+        ${escapeHtml(t('modalProjectPathLabel'))}
+        <input id="mProjPath" class="text-input" placeholder="${escapeHtml(t('modalProjectPathPlaceholder'))}" />
       </label>
       <label class="field-label">
-        显示名称（可选）
-        <input id="mProjName" class="text-input" placeholder="留空则使用文件夹名" />
+        ${escapeHtml(t('modalProjectNameLabel'))}
+        <input id="mProjName" class="text-input" placeholder="${escapeHtml(t('modalProjectNamePlaceholder'))}" />
       </label>
       <div class="modal-actions">
-        <button class="btn" id="mCancel">取消</button>
-        <button class="btn btn-primary" id="mOk">添加</button>
+        <button class="btn" id="mCancel">${escapeHtml(t('modalCancel'))}</button>
+        <button class="btn btn-primary" id="mOk">${escapeHtml(t('modalAdd'))}</button>
       </div>
     `,
     (card) => {
@@ -577,14 +622,15 @@ function showAddProjectModal() {
       const submit = async () => {
         const p = pathInput.value.trim();
         if (!p) {
-          showToast('请输入项目路径', true);
+          showToast(t('toastEnterProjectPath'), true);
           return;
         }
         closeModal();
-        await callTool('app_add_project', {
-          path: p,
-          name: nameInput.value.trim() || undefined,
-        });
+        await callTool(
+          'app_add_project',
+          { path: p, name: nameInput.value.trim() || undefined },
+          { toast: t('toastProjectAdded') },
+        );
       };
       card.querySelector('#mCancel').onclick = closeModal;
       card.querySelector('#mOk').onclick = submit;
@@ -606,11 +652,20 @@ els.modalRoot.addEventListener('click', (e) => {
 els.scopeSelect.addEventListener('change', () => {
   ui.selected.clear();
   ui.lastClickedKey = null;
-  callTool('app_get_state', { scopeId: els.scopeSelect.value }, { silent: true });
+  callTool('app_get_state', { scopeId: els.scopeSelect.value });
 });
 
 els.refreshBtn.addEventListener('click', () => {
-  callTool('app_get_state', { scopeId: ui.state?.activeScopeId }, { silent: false });
+  callTool('app_get_state', { scopeId: ui.state?.activeScopeId }, { toast: t('toastRefreshed') });
+});
+
+els.langBtn.addEventListener('click', async () => {
+  const nextLocale = currentLang() === 'zh' ? 'en' : 'zh';
+  await callTool(
+    'app_set_locale',
+    { locale: nextLocale, scopeId: ui.state?.activeScopeId },
+    { toast: createT(nextLocale)('toastLocaleChanged') },
+  );
 });
 
 els.addProjectBtn.addEventListener('click', showAddProjectModal);
@@ -618,7 +673,11 @@ els.addProjectBtn.addEventListener('click', showAddProjectModal);
 els.removeProjectBtn.addEventListener('click', () => {
   const scope = ui.state?.activeScope;
   if (!scope?.isCustom) return;
-  callTool('app_remove_custom_project', { id: scope.id, scopeId: scope.id });
+  callTool(
+    'app_remove_custom_project',
+    { id: scope.id, scopeId: scope.id },
+    { toast: t('toastProjectRemoved') },
+  );
 });
 
 els.newGroupBtn.addEventListener('click', () => showNewGroupModal(true));
@@ -640,11 +699,16 @@ els.groupList.addEventListener('click', (e) => {
     const grp = ui.state?.groups.find((g) => g.id === gid);
     if (!grp) return;
     if (act === 'enable' || act === 'disable' || act === 'only') {
-      callTool('app_apply_group', {
-        scopeId: ui.state.activeScopeId,
-        groupId: gid,
-        mode: act,
-      });
+      const keyMap = {
+        enable: 'toastGroupAppliedEnable',
+        disable: 'toastGroupAppliedDisable',
+        only: 'toastGroupAppliedOnly',
+      };
+      callTool(
+        'app_apply_group',
+        { scopeId: ui.state.activeScopeId, groupId: gid, mode: act },
+        { toast: t(keyMap[act], { name: grp.name }) },
+      );
     } else if (act === 'rename') {
       showRenameGroupModal(grp);
     } else if (act === 'delete') {
@@ -699,20 +763,22 @@ els.clearSelectBtn.addEventListener('click', () => {
 
 els.batchEnableBtn.addEventListener('click', async () => {
   if (ui.selected.size === 0 || !ui.state) return;
-  await callTool('app_set_skills_enabled', {
-    scopeId: ui.state.activeScopeId,
-    keys: [...ui.selected],
-    enabled: true,
-  });
+  const count = ui.selected.size;
+  await callTool(
+    'app_set_skills_enabled',
+    { scopeId: ui.state.activeScopeId, keys: [...ui.selected], enabled: true },
+    { toast: t('toastEnabledSkills', { count }) },
+  );
 });
 
 els.batchDisableBtn.addEventListener('click', async () => {
   if (ui.selected.size === 0 || !ui.state) return;
-  await callTool('app_set_skills_enabled', {
-    scopeId: ui.state.activeScopeId,
-    keys: [...ui.selected],
-    enabled: false,
-  });
+  const count = ui.selected.size;
+  await callTool(
+    'app_set_skills_enabled',
+    { scopeId: ui.state.activeScopeId, keys: [...ui.selected], enabled: false },
+    { toast: t('toastDisabledSkills', { count }) },
+  );
 });
 
 els.batchAddGroupBtn.addEventListener('click', showAddToGroupModal);
@@ -722,12 +788,12 @@ els.batchRemoveGroupBtn.addEventListener('click', async () => {
   if (!gid || ui.selected.size === 0 || !ui.state) return;
   const keys = [...ui.selected];
   ui.selected.clear();
-  await callTool('app_modify_group_members', {
-    groupId: gid,
-    keys,
-    action: 'remove',
-    scopeId: ui.state.activeScopeId,
-  });
+  ui.lastClickedKey = null;
+  await callTool(
+    'app_modify_group_members',
+    { groupId: gid, keys, action: 'remove', scopeId: ui.state.activeScopeId },
+    { toast: t('toastRemovedFromGroup', { count: keys.length }) },
+  );
 });
 
 els.skillsList.addEventListener('click', (e) => {
@@ -735,12 +801,16 @@ els.skillsList.addEventListener('click', (e) => {
   if (rmBtn) {
     e.stopPropagation();
     if (ui.busy || !ui.state) return;
-    callTool('app_modify_group_members', {
-      groupId: rmBtn.dataset.rmGroupId,
-      keys: [rmBtn.dataset.rmSkillKey],
-      action: 'remove',
-      scopeId: ui.state.activeScopeId,
-    });
+    callTool(
+      'app_modify_group_members',
+      {
+        groupId: rmBtn.dataset.rmGroupId,
+        keys: [rmBtn.dataset.rmSkillKey],
+        action: 'remove',
+        scopeId: ui.state.activeScopeId,
+      },
+      { toast: t('toastRemovedFromGroup', { count: 1 }) },
+    );
     return;
   }
 
@@ -774,24 +844,28 @@ els.skillsList.addEventListener('change', (e) => {
   const toggle = e.target.closest('input[data-toggle-key]');
   if (!toggle || !ui.state) return;
   const key = toggle.dataset.toggleKey;
-  callTool('app_set_skills_enabled', {
-    scopeId: ui.state.activeScopeId,
-    keys: [key],
-    enabled: toggle.checked,
-  });
+  callTool(
+    'app_set_skills_enabled',
+    { scopeId: ui.state.activeScopeId, keys: [key], enabled: toggle.checked },
+    { toast: t(toggle.checked ? 'toastEnabledSkills' : 'toastDisabledSkills', { count: 1 }) },
+  );
 });
 
 // ---------- MCP App Lifecycle (register handlers BEFORE connect) ----------
 
-function applyThemeContext(ctx) {
+function applyHostContext(ctx) {
   if (!ctx) return;
   if (ctx.theme) applyDocumentTheme(ctx.theme);
   if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
+  if (typeof ctx.locale === 'string' && ctx.locale !== ui.hostLocale) {
+    ui.hostLocale = ctx.locale;
+    render();
+  }
 }
 
 app.ontoolinput = () => {
   if (!ui.state) {
-    els.skillsList.innerHTML = `<div class="empty-state">正在加载项目与技能清单…</div>`;
+    els.skillsList.innerHTML = `<div class="empty-state">${escapeHtml(t('loadingSkills'))}</div>`;
   }
 };
 
@@ -802,18 +876,19 @@ app.ontoolresult = (result) => {
 };
 
 app.onhostcontextchanged = (ctx) => {
-  applyThemeContext(ctx);
+  applyHostContext(ctx);
 };
 
 async function boot() {
+  applyStaticI18n();
   try {
     await app.connect();
-    applyThemeContext(app.getHostContext());
+    applyHostContext(app.getHostContext());
     if (!ui.state) {
-      await callTool('app_get_state', {}, { silent: true });
+      await callTool('app_get_state', {});
     }
   } catch (err) {
-    els.skillsList.innerHTML = `<div class="empty-state">初始化失败：${escapeHtml(err instanceof Error ? err.message : String(err))}</div>`;
+    els.skillsList.innerHTML = `<div class="empty-state">${escapeHtml(t('initFailed', { msg: err instanceof Error ? err.message : String(err) }))}</div>`;
   }
 }
 

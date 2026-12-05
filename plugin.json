@@ -1,12 +1,12 @@
 {
   "name": "skill-manager",
   "displayName": "Skills Manager",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Manage global skills per project with batch toggle and custom skill groups.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "打开 Skills 管理面板",
-    "按项目批量关闭不常用的全局技能",
-    "按技术栈整理技能分组"
+    "Open the Skills Manager panel",
+    "Disable unused global skills for this project",
+    "Organize my global skills into groups"
   ]
 }

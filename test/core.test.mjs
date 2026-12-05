@@ -8,12 +8,14 @@ import { fileUriToPath, parseSkillFrontmatter, scanSkills } from '../lib/scanner
 import { getManifestPath, readManifest, writeExcludeList } from '../lib/manifest.mjs';
 import {
   loadStore,
+  setLocale,
   upsertGroup,
   deleteGroup,
   modifyGroupMembers,
   addCustomProject,
   removeCustomProject,
 } from '../lib/groups.mjs';
+import { MESSAGES, resolveLang, translateError } from '../ui/i18n.js';
 
 function makeTmpDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -78,7 +80,7 @@ test('groups: CRUD, duplicate rejection, member add/remove, custom projects', ()
     assert.deepEqual(g1.skills, ['cdc-audit', 'qor-report']);
 
     // Duplicate name rejected (case-insensitive)
-    assert.throws(() => upsertGroup(dataDir, { name: 'fpga' }), /同名分组/);
+    assert.throws(() => upsertGroup(dataDir, { name: 'fpga' }), /ERR_DUP_GROUP:fpga/);
 
     // Rename succeeds
     const { group: g1Renamed } = upsertGroup(dataDir, { id: g1.id, name: 'FPGA 硬件' });
@@ -110,10 +112,36 @@ test('groups: CRUD, duplicate rejection, member add/remove, custom projects', ()
     assert.equal(loadStore(dataDir).customProjects.length, 1);
     removeCustomProject(dataDir, project.id);
     assert.equal(loadStore(dataDir).customProjects.length, 0);
+
+    // Locale persistence
+    assert.equal(loadStore(dataDir).locale, 'auto');
+    setLocale(dataDir, 'en');
+    assert.equal(loadStore(dataDir).locale, 'en');
+    setLocale(dataDir, 'zh');
+    assert.equal(loadStore(dataDir).locale, 'zh');
+    assert.throws(() => setLocale(dataDir, 'fr'), /ERR_INVALID_LOCALE:fr/);
   } finally {
     fs.rmSync(dataDir, { recursive: true, force: true });
     fs.rmSync(projDir, { recursive: true, force: true });
   }
+});
+
+test('i18n: resolveLang, error translation, and EN/ZH key parity', () => {
+  assert.equal(resolveLang('auto', 'zh-CN', 'en-US'), 'zh');
+  assert.equal(resolveLang('auto', 'zh-TW', 'en-US'), 'zh');
+  assert.equal(resolveLang('auto', 'en-US', 'zh-CN'), 'en');
+  assert.equal(resolveLang('auto', '', 'zh-CN'), 'zh');
+  assert.equal(resolveLang('auto', '', 'ja-JP'), 'en');
+  assert.equal(resolveLang('en', 'zh-CN', 'zh-CN'), 'en');
+  assert.equal(resolveLang('zh', 'en-US', 'en-US'), 'zh');
+
+  assert.equal(translateError('ERR_EMPTY_GROUP_NAME', 'en'), 'Group name cannot be empty');
+  assert.equal(translateError('ERR_EMPTY_GROUP_NAME', 'zh'), '分组名称不能为空');
+  assert.match(translateError('ERR_DUP_GROUP:FPGA', 'zh'), /FPGA/);
+
+  const enKeys = Object.keys(MESSAGES.en).sort();
+  const zhKeys = Object.keys(MESSAGES.zh).sort();
+  assert.deepEqual(enKeys, zhKeys, 'EN and ZH translation keys must match exactly');
 });
 
 test('scanner: Windows file URI decoding, YAML frontmatter parsing, and skipping .system', () => {

@@ -17,7 +17,8 @@ This repository includes **zero-runtime-dependency** prebuilt bundles ([`dist/se
 - **Real Context Token Reduction**: Displays live enabled/disabled skill counts and estimated injected vs. saved tokens at the top of the panel. Plugin-bundled skills (which cannot be excluded individually via `skills.json`) are clearly marked and disabled with an explanation instead of showing misleading toggles.
 - **Multi-Select Batch Operations**: Search by name/folder/description, filter by source (All / Global / Built-in / Plugin), sort by name, token estimate (descending), or disabled-first, select all, `Shift`-click range selection, batch enable/disable, and batch add/remove from groups.
 - **Custom Skill Groups**: Create, rename, and delete groups; remove a skill from a group directly via the **`×`** button on its group badge; apply **Enable Group**, **Disable Group**, or **Only This Group** (enables the group and excludes all other user-global skills) to the active project; automatically clears checked selections after adding to groups.
-- **Minimal Context Footprint**: Exposes only 1 concise model-visible tool (`open_skill_manager`). All 8 read/write/group management tools use `visibility: ["app"]` (**0 model tokens**), with no extra rules or bulky prompt files injected.
+- **Minimal Context Footprint**: Exposes only 1 concise model-visible tool (`open_skill_manager`). All 9 read/write/group/locale management tools use `visibility: ["app"]` (**0 model tokens**), with no extra rules or bulky prompt files injected.
+- **Bilingual UI (EN / 简体中文)**: Automatically follows Antigravity's host locale (`zh*` → Chinese, others → English), with a top-bar `EN / 中文` toggle persisted across sessions.
 - **Cross-Platform & Zero Runtime Dependencies**: Works on Windows, macOS, and Linux, adapting automatically to Antigravity light and dark themes.
 
 ---
@@ -75,16 +76,16 @@ Antigravity automatically discovers the plugin. If you are upgrading an already-
 
 ### Where to Open
 
-1. **Left Sidebar (Full View)**: Click **Skills 管理** in the left navigation rail.
-2. **Right Auxiliary Pane**: Click **Skills 管理** under the side pane `+` menu.
+1. **Left Sidebar (Full View)**: Click **Skills Manager** in the left navigation rail.
+2. **Right Auxiliary Pane**: Click **Skills Manager** under the side pane `+` menu.
 3. **Via Chat**: Ask the assistant to open the Skills Manager panel.
 
 ### Recommended Workflow
 
-1. Select a project from the top dropdown (click **`+ 添加项目`** to register a local folder manually, or select **全局默认** to edit `~/.gemini/config/skills.json`).
+1. Select a project from the top dropdown (click **`+ Add Project`** to register a local folder manually, or select **Global Default** to edit `~/.gemini/config/skills.json`).
 2. Create custom groups in the left sidebar (e.g., `FPGA`, `Obsidian`, `Writing`) and assign skills using multi-select (`Shift`-click supported).
-3. Use **仅此组** (Only This Group), **开组** (Enable Group), **关组** (Disable Group), or individual switches to tailor active skills for the selected project.
-4. To unassign a skill from a group, click **`×`** directly on its group badge in the skill row, or open that group view, select items, and click **`移出此分组`**.
+3. Use **Only** (Only This Group), **Enable**, **Disable**, or individual switches to tailor active skills for the selected project.
+4. To unassign a skill from a group, click **`×`** directly on its group badge in the skill row, or open that group view, select items, and click **`Remove from Group`**.
 
 ### Important Details
 
@@ -93,7 +94,7 @@ Antigravity automatically discovers the plugin. If you are upgrading an already-
   - Updating `exclude` preserves all existing fields in `skills.json` (such as `entries` and `inherits`).
   - When `exclude` becomes empty and no other fields exist in `skills.json`, the empty file is removed automatically.
   - If you prefer not to commit per-developer excludes to a shared Git repository, add `.agents/skills.json` to `.git/info/exclude`.
-- **Global Default Precedence**: Skills excluded in the Global Default scope (`~/.gemini/config/skills.json`) remain hidden across all projects until re-enabled there (indicated by a `全局已关` badge).
+- **Global Default Precedence**: Skills excluded in the Global Default scope (`~/.gemini/config/skills.json`) remain hidden across all projects until re-enabled there (indicated by an `Off Globally` badge).
 - **Plugin-Bundled Skills**: Skills shipped inside installed plugins cannot be excluded via `skills.json`; toggle their parent plugin on the Customizations page instead.
 - **Live Effect**: Changes are written atomically as BOM-free UTF-8 and take effect on your **next conversation turn** without restarting Antigravity.
 
@@ -133,6 +134,7 @@ antigravity-skill-manager/
 │   └── core.test.mjs      # Unit tests using Node built-in test runner
 ├── ui/
 │   ├── template.html      # HTML shell and host theme CSS variables
+│   ├── i18n.js            # EN / ZH dictionary and host locale detection
 │   └── app.js             # MCP App client logic
 ├── server.mjs             # MCP Server entry source
 ├── plugin.json            # Antigravity plugin manifest
@@ -147,8 +149,8 @@ antigravity-skill-manager/
 - **UI Resource**: `ui://skill-manager/app.html` (`text/html;profile=mcp-app`, read dynamically on open)
 - **Model-Visible Tool (1)**:
   - `open_skill_manager`: Registers `global` (sidebar) and `aux_pane` (side pane) entrypoints and returns the initial state snapshot.
-- **App-Only Tools (8, `visibility: ["app"]`, 0 model tokens)**:
-  - `app_get_state`, `app_set_skills_enabled`, `app_apply_group`, `app_save_group`, `app_delete_group`, `app_modify_group_members`, `app_add_project`, `app_remove_custom_project`
+- **App-Only Tools (9, `visibility: ["app"]`, 0 model tokens)**:
+  - `app_get_state`, `app_set_skills_enabled`, `app_apply_group`, `app_save_group`, `app_delete_group`, `app_modify_group_members`, `app_add_project`, `app_remove_custom_project`, `app_set_locale`
 
 ---
 

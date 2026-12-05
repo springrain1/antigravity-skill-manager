@@ -14,7 +14,8 @@
 - **真实降低上下文 Token 注入**：顶部实时统计当前项目已启用/已关闭技能数及预计注入与节省 Token，帮助裁剪冗余全局技能；对不可通过 `skills.json` 排除的插件技能置灰标明原因，由所属插件总开关统一控制，不提供无效假开关。
 - **多选批量操作**：支持关键词搜索、来源筛选（全部 / 全局 / 内置 / 插件）、排序（按名称 / 按 Token 降序 / 已关闭优先）、全选、`Shift` 范围连选、一键批量开启/关闭、批量加入/移出分组。
 - **自定义技能分组**：支持新建、重命名、删除分组；支持在技能条目上点击分组标签的 **`×`** 直接移出分组；支持对当前项目一键执行 **开组 / 关组 / 仅此组**（开启本组技能并关闭其余用户全局技能）；归组成功后自动清空当前勾选。
-- **极低自身上下文开销**：除 1 个极简入口工具 `open_skill_manager` 外，其余 8 个数据读写与分组工具全部标记为 `visibility: ["app"]`（模型不可见、**0 model tokens**），不附带额外规则或冗长提示词。
+- **极低自身上下文开销**：除 1 个极简入口工具 `open_skill_manager` 外，其余 9 个数据读写、分组与语言工具全部标记为 `visibility: ["app"]`（模型不可见、**0 model tokens**），不附带额外规则或冗长提示词。
+- **中英双语自适应**：自动跟随 Antigravity 宿主语言（`zh*` 显示简体中文，其他语言显示英文），并支持顶栏 `EN / 中文` 按钮一键切换与持久化保存。
 - **跨平台且免依赖安装**：支持 Windows、macOS、Linux，界面自动适配 Antigravity 亮色与暗色主题。
 
 ---
@@ -72,9 +73,9 @@ Antigravity 会自动发现新插件并在侧边栏挂载入口；若此前已�
 
 ### 打开入口
 
-1. **左侧边栏全屏视图**：点击左侧导航栏中的 **Skills 管理**
-2. **右侧辅助面板**：点击侧边栏 `+` 菜单中的 **Skills 管理**
-3. **对话触发**：向助手发送“打开 Skills 管理面板”等指令
+1. **左侧边栏全屏视图**：点击左侧导航栏中的 **Skills Manager**
+2. **右侧辅助面板**：点击侧边栏 `+` 菜单中的 **Skills Manager**
+3. **对话触发**：向助手发送“打开 Skills Manager 面板”等指令
 
 ### 推荐工作流
 
@@ -130,6 +131,7 @@ antigravity-skill-manager/
 │   └── core.test.mjs      # Node 原生单元测试（node:test）
 ├── ui/
 │   ├── template.html      # 界面模板与宿主主题样式变量
+│   ├── i18n.js            # 中英双语词典与宿主语言自动识别
 │   └── app.js             # MCP App 交互逻辑
 ├── server.mjs             # MCP Server 源码入口
 ├── plugin.json            # Antigravity 插件清单
@@ -144,8 +146,8 @@ antigravity-skill-manager/
 - **UI 资源**：`ui://skill-manager/app.html`（MIME 类型 `text/html;profile=mcp-app`，每次打开按需读取）
 - **模型可见工具（1 个）**：
   - `open_skill_manager`：注册左侧栏 `global` 与右侧面板 `aux_pane` 双入口，返回初始状态快照并挂载界面。
-- **App-Only 工具（8 个，`visibility: ["app"]`，不占模型上下文）**：
-  - `app_get_state`、`app_set_skills_enabled`、`app_apply_group`、`app_save_group`、`app_delete_group`、`app_modify_group_members`、`app_add_project`、`app_remove_custom_project`
+- **App-Only 工具（9 个，`visibility: ["app"]`，不占模型上下文）**：
+  - `app_get_state`、`app_set_skills_enabled`、`app_apply_group`、`app_save_group`、`app_delete_group`、`app_modify_group_members`、`app_add_project`、`app_remove_custom_project`、`app_set_locale`
 
 ---
 

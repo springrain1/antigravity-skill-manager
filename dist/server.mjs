@@ -36766,7 +36766,7 @@ function listProjects(customProjects = [], opts = {}) {
   projects.sort((a, b) => a.name.localeCompare(b.name, "zh-Hans-CN", { sensitivity: "base" }));
   const globalScope = {
     id: GLOBAL_SCOPE_ID,
-    name: "\u5168\u5C40\u9ED8\u8BA4 (~/.gemini/config)",
+    name: "Global Default (~/.gemini/config)",
     paths: [path.join(homeDir, ".gemini", "config")],
     isGlobal: true,
     isCustom: false
@@ -36962,7 +36962,7 @@ function scanSkills(projectPaths = [], opts = {}) {
         source: "plugin",
         pluginName,
         excludable: false,
-        nonExcludableReason: `\u7531\u63D2\u4EF6 "${pluginName}" \u7EDF\u4E00\u63A7\u5236\u542F\u505C\uFF0C\u4E0D\u652F\u6301\u901A\u8FC7 skills.json \u5355\u72EC\u6392\u9664`
+        nonExcludableReason: `Controlled by plugin "${pluginName}"`
       })) {
         skills.push(item);
       }
@@ -37001,10 +37001,10 @@ function readManifest(manifestPath) {
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
-    throw new Error(`\u65E0\u6CD5\u89E3\u6790 ${manifestPath}: ${err.message}`);
+    throw new Error(`Failed to parse ${manifestPath}: ${err.message}`);
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error(`${manifestPath} \u9876\u5C42\u5FC5\u987B\u662F JSON \u5BF9\u8C61`);
+    throw new Error(`Top-level JSON in ${manifestPath} must be an object`);
   }
   const exclude = Array.isArray(parsed.exclude) ? [...new Set(parsed.exclude.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim()))].sort() : [];
   return { exists: true, data: parsed, exclude };
@@ -37068,11 +37068,11 @@ function getScopeExcludes(scope) {
 }
 function setScopeExcludes(scope, excludeKeys) {
   if (!scope || !Array.isArray(scope.paths) || scope.paths.length === 0) {
-    throw new Error("\u65E0\u6548\u7684\u4F5C\u7528\u57DF\uFF0C\u7F3A\u5C11\u6709\u6548\u8DEF\u5F84");
+    throw new Error("ERR_INVALID_SCOPE");
   }
   const existingDirs = scope.paths.filter((d) => d && fs2.existsSync(d));
   if (existingDirs.length === 0) {
-    throw new Error("\u5F53\u524D\u9879\u76EE\u7684\u672C\u5730\u76EE\u5F55\u4E0D\u5B58\u5728\uFF0C\u65E0\u6CD5\u5199\u5165 skills.json");
+    throw new Error("ERR_SCOPE_DIR_MISSING");
   }
   const results = [];
   for (const dir of existingDirs) {
@@ -37087,9 +37087,14 @@ import crypto from "node:crypto";
 import fs3 from "node:fs";
 import path3 from "node:path";
 var STORE_FILE = "groups.json";
+var VALID_LOCALES = /* @__PURE__ */ new Set(["auto", "en", "zh"]);
+function normalizeLocale(val) {
+  return typeof val === "string" && VALID_LOCALES.has(val) ? val : "auto";
+}
 function defaultStore() {
   return {
     version: 1,
+    locale: "auto",
     groups: [],
     customProjects: []
   };
@@ -37113,7 +37118,12 @@ function loadStore(dataDir) {
       name: String(p.name || path3.basename(p.paths[0])),
       paths: p.paths.filter((x) => typeof x === "string" && x.trim())
     })) : [];
-    return { version: 1, groups, customProjects };
+    return {
+      version: 1,
+      locale: normalizeLocale(parsed?.locale),
+      groups,
+      customProjects
+    };
   } catch {
     return defaultStore();
   }
@@ -37124,6 +37134,7 @@ function saveStore(dataDir, store) {
   const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
   const payload = {
     version: 1,
+    locale: normalizeLocale(store?.locale),
     groups: store.groups || [],
     customProjects: store.customProjects || []
   };
@@ -37144,23 +37155,31 @@ function saveStore(dataDir, store) {
   }
   return payload;
 }
+function setLocale(dataDir, locale) {
+  if (typeof locale !== "string" || !VALID_LOCALES.has(locale)) {
+    throw new Error(`ERR_INVALID_LOCALE:${locale}`);
+  }
+  const store = loadStore(dataDir);
+  store.locale = locale;
+  return saveStore(dataDir, store);
+}
 function upsertGroup(dataDir, { id, name, skills }) {
   const trimmedName = typeof name === "string" ? name.trim() : "";
   if (!trimmedName) {
-    throw new Error("\u5206\u7EC4\u540D\u79F0\u4E0D\u80FD\u4E3A\u7A7A");
+    throw new Error("ERR_EMPTY_GROUP_NAME");
   }
   const store = loadStore(dataDir);
   const dup = store.groups.find(
     (g) => g.id !== id && g.name.toLowerCase() === trimmedName.toLowerCase()
   );
   if (dup) {
-    throw new Error(`\u5DF2\u5B58\u5728\u540C\u540D\u5206\u7EC4\u300C${trimmedName}\u300D`);
+    throw new Error(`ERR_DUP_GROUP:${trimmedName}`);
   }
   const normalizedSkills = Array.isArray(skills) ? [...new Set(skills.filter((s) => typeof s === "string" && s.trim()).map((s) => s.trim()))].sort() : null;
   let target;
   if (id) {
     target = store.groups.find((g) => g.id === id);
-    if (!target) throw new Error(`\u672A\u627E\u5230\u5206\u7EC4: ${id}`);
+    if (!target) throw new Error(`ERR_GROUP_NOT_FOUND:${id}`);
     target.name = trimmedName;
     if (normalizedSkills !== null) target.skills = normalizedSkills;
   } else {
@@ -37179,18 +37198,18 @@ function deleteGroup(dataDir, id) {
   const before = store.groups.length;
   store.groups = store.groups.filter((g) => g.id !== id);
   if (store.groups.length === before) {
-    throw new Error(`\u672A\u627E\u5230\u5206\u7EC4: ${id}`);
+    throw new Error(`ERR_GROUP_NOT_FOUND:${id}`);
   }
   saveStore(dataDir, store);
   return store;
 }
 function modifyGroupMembers(dataDir, { groupId, keys, action }) {
   if (action !== "add" && action !== "remove") {
-    throw new Error(`\u4E0D\u652F\u6301\u7684\u64CD\u4F5C\u7C7B\u578B: ${action}`);
+    throw new Error(`ERR_INVALID_ACTION:${action}`);
   }
   const store = loadStore(dataDir);
   const group = store.groups.find((g) => g.id === groupId);
-  if (!group) throw new Error(`\u672A\u627E\u5230\u5206\u7EC4: ${groupId}`);
+  if (!group) throw new Error(`ERR_GROUP_NOT_FOUND:${groupId}`);
   const cleanKeys = (Array.isArray(keys) ? keys : []).filter((k) => typeof k === "string" && k.trim()).map((k) => k.trim());
   const set2 = new Set(group.skills);
   if (action === "add") {
@@ -37204,10 +37223,10 @@ function modifyGroupMembers(dataDir, { groupId, keys, action }) {
 }
 function addCustomProject(dataDir, { path: dirPath, name }) {
   const raw = typeof dirPath === "string" ? dirPath.trim() : "";
-  if (!raw) throw new Error("\u9879\u76EE\u8DEF\u5F84\u4E0D\u80FD\u4E3A\u7A7A");
+  if (!raw) throw new Error("ERR_EMPTY_PROJECT_PATH");
   const resolved = path3.resolve(raw);
   if (!fs3.existsSync(resolved) || !fs3.statSync(resolved).isDirectory()) {
-    throw new Error(`\u8DEF\u5F84\u4E0D\u5B58\u5728\u6216\u4E0D\u662F\u6587\u4EF6\u5939: ${resolved}`);
+    throw new Error(`ERR_INVALID_DIR:${resolved}`);
   }
   const store = loadStore(dataDir);
   const norm = process.platform === "win32" ? resolved.toLowerCase() : resolved;
@@ -37302,6 +37321,7 @@ function buildState(requestedScopeId) {
     };
   });
   return {
+    localePref: store.locale || "auto",
     scopes,
     activeScopeId: activeScope.id,
     activeScope: { ...activeScope, manifestPaths },
@@ -37340,7 +37360,7 @@ function errResult(err) {
   };
 }
 var server = new McpServer(
-  { name: "skill-manager", version: "1.0.0" },
+  { name: "skill-manager", version: "1.1.0" },
   { capabilities: { tools: {}, resources: {} } }
 );
 G(
@@ -37369,7 +37389,7 @@ j(
   server,
   "open_skill_manager",
   {
-    title: "Skills \u7BA1\u7406",
+    title: "Skills Manager",
     description: "Open the visual Skills Manager UI for per-project toggles and groups.",
     inputSchema: {
       projectId: external_exports.string().optional().describe("Optional project or scope ID")
@@ -37378,8 +37398,8 @@ j(
       ui: { resourceUri: APP_URI },
       "com.google.antigravity/ui": {
         entrypoints: [
-          { type: "aux_pane", title: "Skills \u7BA1\u7406" },
-          { type: "global", title: "Skills \u7BA1\u7406" }
+          { type: "aux_pane", title: "Skills Manager" },
+          { type: "global", title: "Skills Manager" }
         ]
       }
     }
@@ -37390,7 +37410,7 @@ j(
       const { activeScope, stats } = state;
       return okState(
         state,
-        `\u5DF2\u6253\u5F00 Skills \u7BA1\u7406\uFF08\u5F53\u524D\uFF1A${activeScope.name}\uFF0C\u5DF2\u542F\u7528 ${stats.enabledCount}/${stats.excludableCount}\uFF0C\u9884\u8BA1\u8282\u7701 ~${stats.savedTokens} tokens\uFF09\u3002`
+        `Opened Skills Manager (${activeScope.name}: ${stats.enabledCount}/${stats.excludableCount} enabled, ~${stats.savedTokens} tokens saved).`
       );
     } catch (err) {
       return errResult(err);
@@ -37432,7 +37452,7 @@ server.registerTool(
       const store = loadStore(DATA_DIR);
       const scopes = listProjects(store.customProjects);
       const scope = scopes.find((s) => s.id === scopeId);
-      if (!scope) throw new Error(`\u672A\u627E\u5230\u76EE\u6807\u9879\u76EE: ${scopeId}`);
+      if (!scope) throw new Error(`ERR_SCOPE_NOT_FOUND:${scopeId}`);
       const currentSkills = scanSkills(scope.isGlobal ? [] : scope.paths);
       const excludableSet = new Set(currentSkills.filter((s) => s.excludable).map((s) => s.key));
       const { exclude } = getScopeExcludes(scope);
@@ -37444,7 +37464,7 @@ server.registerTool(
       }
       setScopeExcludes(scope, [...nextSet]);
       const state = buildState(scopeId);
-      return okState(state, enabled ? `\u5DF2\u5F00\u542F ${keys.length} \u9879\u6280\u80FD` : `\u5DF2\u5173\u95ED ${keys.length} \u9879\u6280\u80FD`);
+      return okState(state, enabled ? `Enabled ${keys.length} skill(s)` : `Disabled ${keys.length} skill(s)`);
     } catch (err) {
       return errResult(err);
     }
@@ -37466,9 +37486,9 @@ server.registerTool(
       const store = loadStore(DATA_DIR);
       const scopes = listProjects(store.customProjects);
       const scope = scopes.find((s) => s.id === scopeId);
-      if (!scope) throw new Error(`\u672A\u627E\u5230\u76EE\u6807\u9879\u76EE: ${scopeId}`);
+      if (!scope) throw new Error(`ERR_SCOPE_NOT_FOUND:${scopeId}`);
       const group = store.groups.find((g) => g.id === groupId);
-      if (!group) throw new Error(`\u672A\u627E\u5230\u5206\u7EC4: ${groupId}`);
+      if (!group) throw new Error(`ERR_GROUP_NOT_FOUND:${groupId}`);
       const currentSkills = scanSkills(scope.isGlobal ? [] : scope.paths);
       const excludableSet = new Set(currentSkills.filter((s) => s.excludable).map((s) => s.key));
       const groupKeySet = new Set(group.skills.filter((k) => excludableSet.has(k)));
@@ -37490,7 +37510,7 @@ server.registerTool(
       }
       setScopeExcludes(scope, [...nextSet]);
       const state = buildState(scopeId);
-      return okState(state, `\u5DF2\u5BF9\u5206\u7EC4\u300C${group.name}\u300D\u6267\u884C ${mode}`);
+      return okState(state, `Applied ${mode} to group "${group.name}"`);
     } catch (err) {
       return errResult(err);
     }
@@ -37512,7 +37532,7 @@ server.registerTool(
     try {
       const { group } = upsertGroup(DATA_DIR, { id, name, skills });
       const state = buildState(scopeId);
-      return okState(state, `\u5DF2\u4FDD\u5B58\u5206\u7EC4\u300C${group.name}\u300D`);
+      return okState(state, `Saved group "${group.name}"`);
     } catch (err) {
       return errResult(err);
     }
@@ -37532,7 +37552,7 @@ server.registerTool(
     try {
       deleteGroup(DATA_DIR, id);
       const state = buildState(scopeId);
-      return okState(state, "\u5DF2\u5220\u9664\u5206\u7EC4");
+      return okState(state, "Deleted group");
     } catch (err) {
       return errResult(err);
     }
@@ -37554,7 +37574,7 @@ server.registerTool(
     try {
       const { group } = modifyGroupMembers(DATA_DIR, { groupId, keys, action });
       const state = buildState(scopeId);
-      return okState(state, `\u5DF2\u66F4\u65B0\u5206\u7EC4\u300C${group.name}\u300D\u6210\u5458`);
+      return okState(state, `Updated group "${group.name}"`);
     } catch (err) {
       return errResult(err);
     }
@@ -37574,7 +37594,7 @@ server.registerTool(
     try {
       const { project } = addCustomProject(DATA_DIR, { path: dirPath, name });
       const state = buildState(project.id);
-      return okState(state, `\u5DF2\u6DFB\u52A0\u9879\u76EE\u300C${project.name}\u300D`);
+      return okState(state, `Added project "${project.name}"`);
     } catch (err) {
       return errResult(err);
     }
@@ -37595,7 +37615,27 @@ server.registerTool(
       removeCustomProject(DATA_DIR, id);
       const nextScope = scopeId === id ? void 0 : scopeId;
       const state = buildState(nextScope);
-      return okState(state, "\u5DF2\u79FB\u9664\u81EA\u5B9A\u4E49\u9879\u76EE");
+      return okState(state, "Removed custom project");
+    } catch (err) {
+      return errResult(err);
+    }
+  }
+);
+server.registerTool(
+  "app_set_locale",
+  {
+    description: "Set UI language preference.",
+    inputSchema: {
+      locale: external_exports.enum(["auto", "en", "zh"]),
+      scopeId: external_exports.string().optional()
+    },
+    _meta: APP_ONLY_META
+  },
+  async ({ locale, scopeId }) => {
+    try {
+      setLocale(DATA_DIR, locale);
+      const state = buildState(scopeId);
+      return okState(state, `Language set to ${locale}`);
     } catch (err) {
       return errResult(err);
     }
