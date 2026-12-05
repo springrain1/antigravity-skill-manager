@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 24 24" fill="none">
+  <style>
+    .s { stroke: #5f6368; }
+    .f { fill: #5f6368; }
+    @media (prefers-color-scheme: dark) {
+      .s { stroke: #9ca3af; }
+      .f { fill: #9ca3af; }
+    }
+  </style>
+  <rect class="s" x="3" y="4.5" width="18" height="6.5" rx="3.25" stroke-width="1.75"/>
+  <circle class="f" cx="17.5" cy="7.75" r="1.75"/>
+  <rect class="s" x="3" y="13" width="18" height="6.5" rx="3.25" stroke-width="1.75"/>
+  <circle class="s" cx="6.5" cy="16.25" r="1.5" stroke-width="1.5"/>
+</svg>

@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Skills 管理</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-1: var(--color-background-primary, #ffffff);
+      --bg-2: var(--color-background-secondary, #f6f8fa);
+      --bg-3: var(--color-background-tertiary, #eef1f5);
+      --bg-info: var(--color-background-info, rgba(37, 99, 235, 0.12));
+      --bg-success: var(--color-background-success, rgba(22, 163, 74, 0.12));
+      --bg-danger: var(--color-background-danger, rgba(220, 38, 38, 0.12));
+      --bg-warning: var(--color-background-warning, rgba(217, 119, 6, 0.14));
+      --fg-1: var(--color-text-primary, #1f2328);
+      --fg-2: var(--color-text-secondary, #59636e);
+      --fg-3: var(--color-text-tertiary, #818b98);
+      --fg-info: var(--color-text-info, #2563eb);
+      --fg-success: var(--color-text-success, #16a34a);
+      --fg-danger: var(--color-text-danger, #dc2626);
+      --fg-warning: var(--color-text-warning, #b45309);
+      --bd-1: var(--color-border-primary, rgba(128, 128, 128, 0.25));
+      --bd-2: var(--color-border-secondary, rgba(128, 128, 128, 0.14));
+      --ring: var(--color-ring-primary, #2563eb);
+      --font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif);
+      --radius: 8px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-1: var(--color-background-primary, #141619);
+        --bg-2: var(--color-background-secondary, #1c1f24);
+        --bg-3: var(--color-background-tertiary, #252a31);
+        --fg-1: var(--color-text-primary, #e6edf3);
+        --fg-2: var(--color-text-secondary, #9da7b3);
+        --fg-3: var(--color-text-tertiary, #6e7681);
+        --fg-info: var(--color-text-info, #60a5fa);
+        --fg-success: var(--color-text-success, #4ade80);
+        --fg-danger: var(--color-text-danger, #f87171);
+        --fg-warning: var(--color-text-warning, #fbbf24);
+      }
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg-1);
+      color: var(--fg-1);
+      font: 13px/1.45 var(--font);
+      overflow: hidden;
+    }
+    [hidden] { display: none !important; }
+    button, input, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      min-height: 420px;
+    }
+
+    /* Header */
+    .topbar {
+      flex: 0 0 auto;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--bd-1);
+      background: var(--bg-2);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .topbar-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-right: 4px;
+      white-space: nowrap;
+    }
+    .scope-select {
+      flex: 1 1 220px;
+      max-width: 420px;
+      min-width: 160px;
+      height: 30px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid var(--bd-1);
+      background: var(--bg-1);
+      outline: none;
+    }
+    .scope-select:focus {
+      border-color: var(--ring);
+    }
+
+    .btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid var(--bd-1);
+      background: var(--bg-1);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      white-space: nowrap;
+      transition: background 0.12s, border-color 0.12s, opacity 0.12s;
+    }
+    .btn:hover:not(:disabled) {
+      background: var(--bg-3);
+    }
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .btn-primary {
+      background: var(--fg-info);
+      border-color: var(--fg-info);
+      color: #ffffff;
+    }
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+      background: var(--fg-info);
+    }
+    .btn-danger {
+      color: var(--fg-danger);
+      border-color: var(--bd-1);
+    }
+    .btn-danger:hover:not(:disabled) {
+      background: var(--bg-danger);
+      border-color: var(--fg-danger);
+    }
+    .btn-xs {
+      height: 22px;
+      padding: 0 6px;
+      font-size: 11px;
+      border-radius: 5px;
+    }
+
+    .stats-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--fg-2);
+    }
+    .stats-pills {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .stat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--bg-3);
+      color: var(--fg-1);
+      font-weight: 500;
+    }
+    .stat-pill.saved {
+      background: var(--bg-success);
+      color: var(--fg-success);
+    }
+    .stat-pill.warn {
+      background: var(--bg-warning);
+      color: var(--fg-warning);
+    }
+    .token-bar {
+      width: 110px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--bg-3);
+      overflow: hidden;
+      display: inline-block;
+      vertical-align: middle;
+    }
+    .token-bar-fill {
+      height: 100%;
+      background: var(--fg-info);
+      border-radius: 999px;
+      transition: width 0.2s ease;
+    }
+    .scope-hint {
+      font-size: 11px;
+      color: var(--fg-3);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 100%;
+    }
+    .scope-hint.warn {
+      color: var(--fg-warning);
+      font-weight: 500;
+    }
+
+    /* Main Split Body */
+    .workspace {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 236px;
+      flex: 0 0 236px;
+      border-right: 1px solid var(--bd-1);
+      background: var(--bg-2);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 10px 8px;
+      gap: 12px;
+    }
+    .side-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--fg-3);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      user-select: none;
+    }
+    .nav-item:hover {
+      background: var(--bg-3);
+    }
+    .nav-item.active {
+      background: var(--bg-info);
+      color: var(--fg-info);
+      font-weight: 600;
+    }
+    .nav-count {
+      font-size: 11px;
+      color: var(--fg-3);
+      margin-left: 6px;
+    }
+    .nav-item.active .nav-count {
+      color: var(--fg-info);
+    }
+
+    .group-card {
+      border-radius: 7px;
+      border: 1px solid transparent;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      cursor: pointer;
+    }
+    .group-card:hover {
+      background: var(--bg-3);
+    }
+    .group-card.active {
+      background: var(--bg-info);
+      border-color: rgba(37, 99, 235, 0.28);
+    }
+    .group-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .group-name {
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .group-card.active .group-name {
+      color: var(--fg-info);
+      font-weight: 600;
+    }
+    .group-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .group-empty {
+      padding: 10px 8px;
+      font-size: 12px;
+      color: var(--fg-3);
+      text-align: center;
+      border: 1px dashed var(--bd-1);
+      border-radius: 6px;
+    }
+
+    /* Main List Panel */
+    .main-panel {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .toolbar {
+      flex: 0 0 auto;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--bd-2);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--bg-1);
+    }
+    .filter-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .search-input {
+      flex: 1 1 180px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid var(--bd-1);
+      background: var(--bg-2);
+      outline: none;
+    }
+    .search-input:focus {
+      border-color: var(--ring);
+      background: var(--bg-1);
+    }
+    .seg-group {
+      display: inline-flex;
+      border: 1px solid var(--bd-1);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .seg-btn {
+      height: 28px;
+      padding: 0 9px;
+      border: none;
+      border-right: 1px solid var(--bd-1);
+      background: var(--bg-1);
+      color: var(--fg-2);
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .seg-btn:last-child { border-right: none; }
+    .seg-btn.active {
+      background: var(--bg-info);
+      color: var(--fg-info);
+      font-weight: 600;
+    }
+    .sort-select {
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid var(--bd-1);
+      background: var(--bg-1);
+      font-size: 12px;
+    }
+
+    .batch-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: var(--bg-2);
+      border: 1px solid var(--bd-2);
+    }
+    .batch-bar.has-selection {
+      background: var(--bg-info);
+      border-color: rgba(37, 99, 235, 0.25);
+    }
+    .select-all-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 12px;
+      font-weight: 500;
+      margin-right: 4px;
+    }
+
+    /* Skills List */
+    .skills-scroll {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 6px 14px 18px;
+    }
+    .skill-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 10px;
+      border-bottom: 1px solid var(--bd-2);
+      border-radius: 6px;
+      transition: background 0.1s;
+    }
+    .skill-row:hover {
+      background: var(--bg-2);
+    }
+    .skill-row.is-selected {
+      background: var(--bg-info);
+    }
+    .skill-row.is-disabled {
+      opacity: 0.62;
+    }
+    .skill-check {
+      margin-top: 3px;
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+      flex: 0 0 auto;
+    }
+    .skill-body {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .skill-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 3px;
+    }
+    .skill-name {
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--fg-1);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      line-height: 1.4;
+      background: var(--bg-3);
+      color: var(--fg-2);
+    }
+    .badge-global { background: var(--bg-info); color: var(--fg-info); }
+    .badge-builtin { background: var(--bg-3); color: var(--fg-2); }
+    .badge-plugin { background: var(--bg-warning); color: var(--fg-warning); }
+    .badge-workspace { background: var(--bg-success); color: var(--fg-success); }
+    .badge-group {
+      background: var(--bg-2);
+      border: 1px solid var(--bd-1);
+      color: var(--fg-2);
+      gap: 3px;
+      padding-right: 4px;
+    }
+    .badge-group-rm {
+      border: none;
+      background: transparent;
+      color: var(--fg-3);
+      cursor: pointer;
+      padding: 0 2px;
+      margin: 0;
+      font-size: 12px;
+      line-height: 1;
+      border-radius: 3px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .badge-group-rm:hover {
+      color: var(--fg-danger);
+      background: var(--bg-danger);
+    }
+    .badge-warn { background: var(--bg-danger); color: var(--fg-danger); }
+    .badge-tok {
+      margin-left: auto;
+      font-variant-numeric: tabular-nums;
+      color: var(--fg-3);
+      background: transparent;
+      padding: 0;
+    }
+    .skill-desc {
+      font-size: 12px;
+      color: var(--fg-2);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+    }
+    .skill-meta-note {
+      margin-top: 3px;
+      font-size: 11px;
+      color: var(--fg-3);
+    }
+
+    /* Toggle Switch */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 36px;
+      height: 20px;
+      flex: 0 0 36px;
+      margin-top: 2px;
+    }
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .slider {
+      position: absolute;
+      inset: 0;
+      cursor: pointer;
+      background: var(--bd-1);
+      border-radius: 999px;
+      transition: background 0.16s;
+    }
+    .slider::before {
+      content: "";
+      position: absolute;
+      height: 14px;
+      width: 14px;
+      left: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.25);
+      transition: transform 0.16s;
+    }
+    .switch input:checked + .slider {
+      background: var(--fg-success);
+    }
+    .switch input:checked + .slider::before {
+      transform: translateX(16px);
+    }
+    .switch input:disabled + .slider {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    .empty-state {
+      padding: 40px 16px;
+      text-align: center;
+      color: var(--fg-3);
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.42);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--bg-1);
+      border: 1px solid var(--bd-1);
+      border-radius: 10px;
+      padding: 16px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin: 0;
+    }
+    .field-label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+      color: var(--fg-2);
+    }
+    .text-input {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid var(--bd-1);
+      background: var(--bg-2);
+      color: var(--fg-1);
+      outline: none;
+    }
+    .text-input:focus {
+      border-color: var(--ring);
+      background: var(--bg-1);
+    }
+    .modal-check-list {
+      max-height: 200px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 4px 0;
+    }
+    .modal-check-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--bd-2);
+      cursor: pointer;
+    }
+    .modal-check-item:hover {
+      background: var(--bg-2);
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      right: 14px;
+      bottom: 14px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: var(--fg-1);
+      color: var(--bg-1);
+      font-size: 12px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+      z-index: 60;
+      max-width: 340px;
+    }
+    .toast.error {
+      background: var(--fg-danger);
+      color: #ffffff;
+    }
+
+    /* Responsive narrow aux_pane */
+    @media (max-width: 680px) {
+      .workspace {
+        flex-direction: column;
+      }
+      .sidebar {
+        width: 100%;
+        flex: 0 0 auto;
+        max-height: 175px;
+        border-right: none;
+        border-bottom: 1px solid var(--bd-1);
+        padding: 8px 10px;
+        gap: 8px;
+      }
+      .nav-list {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .nav-item {
+        padding: 4px 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-row">
+        <div class="brand">Skills 管理</div>
+        <select id="scopeSelect" class="scope-select" aria-label="选择项目作用域"></select>
+        <button id="addProjectBtn" class="btn" title="手动添加本地项目文件夹">+ 添加项目</button>
+        <button id="removeProjectBtn" class="btn btn-danger" hidden title="移除当前自定义项目">移除</button>
+        <button id="refreshBtn" class="btn" title="重新扫描项目与技能">刷新</button>
+      </div>
+      <div class="stats-strip">
+        <div class="stats-pills" id="statsPills">
+          <span class="stat-pill">正在加载…</span>
+        </div>
+        <div id="scopeHint" class="scope-hint"></div>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <div>
+          <div class="side-section-head"><span>视图</span></div>
+          <div class="nav-list" id="viewNav"></div>
+        </div>
+        <div>
+          <div class="side-section-head">
+            <span>技能分组</span>
+            <button id="newGroupBtn" class="btn btn-xs">+ 新建</button>
+          </div>
+          <div class="nav-list" id="groupList" style="margin-top: 6px;"></div>
+        </div>
+      </aside>
+
+      <main class="main-panel">
+        <div class="toolbar">
+          <div class="filter-row">
+            <input id="searchInput" class="search-input" type="search" placeholder="搜索技能名称、目录名或描述…" />
+            <div class="seg-group" id="sourceFilter">
+              <button class="seg-btn active" data-source="all">全部</button>
+              <button class="seg-btn" data-source="user_global">全局</button>
+              <button class="seg-btn" data-source="builtin">内置</button>
+              <button class="seg-btn" data-source="plugin">插件</button>
+            </div>
+            <select id="sortSelect" class="sort-select" aria-label="排序方式">
+              <option value="name">按名称</option>
+              <option value="tokens">按 Token 降序</option>
+              <option value="disabled">已关闭优先</option>
+            </select>
+          </div>
+
+          <div class="batch-bar" id="batchBar">
+            <label class="select-all-label">
+              <input type="checkbox" id="selectAllCheck" />
+              <span id="selectionText">全选当前</span>
+            </label>
+            <button id="batchEnableBtn" class="btn btn-xs" disabled>批量开启</button>
+            <button id="batchDisableBtn" class="btn btn-xs" disabled>批量关闭</button>
+            <button id="batchAddGroupBtn" class="btn btn-xs" disabled>加入分组</button>
+            <button id="batchRemoveGroupBtn" class="btn btn-xs btn-danger" hidden disabled>移出此分组</button>
+            <button id="clearSelectBtn" class="btn btn-xs" hidden>取消选择</button>
+          </div>
+        </div>
+
+        <div class="skills-scroll" id="skillsList">
+          <div class="empty-state">正在连接技能服务…</div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div id="modalRoot" class="modal-backdrop" hidden></div>
+  <div id="toast" class="toast" hidden></div>
+
+  <!-- __APP_SCRIPT__ -->
+</body>
+</html>
